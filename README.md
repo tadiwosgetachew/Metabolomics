@@ -1,25 +1,24 @@
 # Colorectal Cancer Biomarker Discovery Using LC-MS Metabolomics and Machine Learning
 
-This project presents a pipeline for **biomarker discovery and validation** in colorectal cancer (CRC) using targeted LC-MS metabolomics. By integrating statistical filtering, pathway enrichment, and machine learning, we identify metabolite signatures that differentiate CRC from polyps and healthy individuals.
+Pipeline for **biomarker discovery** in colorectal cancer (CRC) using targeted serum LC-MS metabolomics: multivariate statistics, metabolite selection, pathway enrichment, and machine-learning classification, with an interactive dashboard.
 
 ---
+## Live Dashboard
+[![View Dashboard](https://img.shields.io/badge/Live%20Dashboard-Streamlit-green?logo=streamlit)](https://tadiwos-crc-metabolomics-dashboard.streamlit.app/)
 
+---
 ## Objectives
 
 - Identify metabolic signatures that distinguish CRC from polyp and healthy groups.
-- Validate biologically relevant biomarkers using pathway enrichment analysis using Metaboanalst 6.
-- Build machine learning models to evaluate the predictive value of the discovered metabolites.
+- Interpret the selected metabolites biologically with pathway enrichment (MetaboAnalyst 6.0, KEGG).
+- Build machine-learning models to evaluate how well the selected metabolites predict group membership.
 
 ---
 
-## Dataset
-
-- **Source**: [Metabolomics Workbench - Study ST000284](https://www.metabolomicsworkbench.org)
-- **Samples**:
-  - CRC patients
-  - Polyp patients
-  - Healthy controls
-- **Type**: Targeted serum metabolomics (LC-MS)
+## Data source
+Public dataset: Metabolomics Workbench study [ST000284](https://www.metabolomicsworkbench.org/data/DRCCMetadata.php?Mode=Study&StudyID=ST000284), targeted serum LC-MS profiling of CRC patients, polyp patients, and healthy controls ([n per group]).
+Original study: Zhu J, Djukovic D, Deng L, Gu H, Himmati F, Chiorean EG, Raftery D. *Colorectal cancer detection using targeted serum metabolic profiling.* J Proteome Res 2014; 13(9): 4120–4130. https://doi.org/10.1021/pr500494u
+This repository is an independent re-analysis of the public data.
 
 ---
 
@@ -36,128 +35,57 @@ graph TD
   D --> H["Machine Learning<br>Models"]
 ```
 
-## Live Dashboard
-You can explore the interactive metabolomics dashboard here:
-[![View Dashboard](https://img.shields.io/badge/Live%20Dashboard-Streamlit-green?logo=streamlit)](https://tadiwos-crc-metabolomics-dashboard.streamlit.app/)
 
+## Key findings
+**Group separation (PLS-DA, ROC AUC)**
+- PCA showed minimal separation; PLS-DA separated CRC from the other groups.
+- CRC vs polyp AUC 0.855; CRC vs healthy 0.844; healthy vs polyp 0.523; three-class AUC ≈ 0.713.
+- Permutation tests (n = 1000) were significant for the PLS-DA models (p < 0.001).
 
-## Environment Setup
+**Selected metabolites** (VIP > 1 and FDR < 0.05)
+- CRC vs healthy: 15; CRC vs polyp: 22. Shared: methionine, L-aspartic acid, lysine, glutamine, histidine, hippuric acid.
 
-To replicate the environment, run:
+**Enrichment**
+- CRC ranked first among disease signatures in both comparisons (7 of 54 and 10 of 54 known CRC metabolites detected).
+- Top KEGG pathways (CRC vs polyp): alanine, aspartate and glutamate metabolism; arginine biosynthesis. Also histidine, butanoate, and nitrogen metabolism.
 
+**Machine learning** (RFE feature selection, see note below)
+| Comparison | Features | Test accuracy | Test AUC | 5-fold CV accuracy |
+|---|---|---|---|---|
+| CRC vs polyp | 10 | 83% | 0.865 | 77.5% ± 4.8% |
+| CRC vs healthy | 20 | 88% | 0.923 | 77.8% |
+
+- Feature selection was performed on the full dataset before splitting, so the test metrics may be optimistic (see Limitations).
+
+## Limitations
+- One public dataset and no independent validation cohort, so the results are exploratory and not clinical.
+- Cross-validated accuracy (about 78%) is lower than test-set accuracy, which suggests small-sample variability.
+- Healthy vs polyp showed no separation (AUC 0.523).
+  
+## Reproduce
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/tadiwosgetachew/Metabolomics.git
+pip install -r requirements.txt 
+streamlit run dashboard.py
 ```
-
-
-## Key Findings
-
-### Exploratory Data Analysis
-- **PCA** showed minimal separation between CRC, polyp, and healthy samples.
-- **PLS-DA** revealed clearer group separation, especially between CRC and other groups.
-- CRC vs Polyp had the best discrimination:
-  - CRC vs Polyp: AUC = 0.855
-  - CRC vs Healthy: AUC = 0.844
-  - Healthy vs Polyp: AUC = 0.523
-  - Multiclass (CRC, Polyp, Healthy): AUC ≈ 0.713
-- Permutation testing (n = 1000) validated the statistical significance of all models (p < 0.001).
-
-### Statistically Significant Metabolites
-- Combined VIP > 1 and FDR-adjusted p < 0.05 used to select key metabolites.
-- CRC vs Healthy: 15 significant metabolites
-- CRC vs Polyp: 22 significant metabolites
-- Several metabolites were shared across both comparisons:
-  - Methionine, L-Aspartic acid, Lysine, Glutamine, Histidine, Hippuric Acid
-
-### Biological Enrichment (MetaboAnalyst)
-- CRC signature was **ranked #1** in both disease signature comparisons:
-  - 7 of 54 known CRC metabolites detected in CRC vs Healthy
-  - 10 of 54 detected in CRC vs Polyp
-- Suggests robust biological relevance and confirms CRC-specific metabolic reprogramming.
-
-### Pathway Enrichment (KEGG)
-- Top enriched pathways (CRC vs Polyp):
-  - **Alanine, Aspartate & Glutamate Metabolism (hsa00250)**
-  - **Arginine Biosynthesis (hsa00220)**
-- Other enriched pathways:
-  - Histidine metabolism
-  - Butanoate metabolism
-  - Nitrogen metabolism
-- Highlights changes in **amino acid turnover**, **TCA cycle intermediates**, **urea cycle**, and **immune signaling**.
-
-### Functional Network Insights
-- Key interconnected metabolic modules:
-  - Glutamine–Glutamate axis
-  - Nitrogen cycling (urea, arginine)
-  - Microbiota-derived metabolites (e.g., butanoate)
-
-### Machine Learning Results
-- **CRC vs Polyp**:
-  - Top 10 features selected via RFE
-  - Test Accuracy: 83%
-  - AUC: 0.865
-  - 5-Fold CV Accuracy: 77.5% ± 4.8%
-- **CRC vs Healthy**:
-  - Top 20 features selected
-  - Test Accuracy: 88%
-  - AUC: 0.923
-  - 5-Fold CV Accuracy: 77.8%
-- Trade-off observed:
-  - Full feature set = higher biological interpretability
-  - Reduced feature set = higher ML precision (but fewer known CRC markers)
+Analysis notebooks are in `notebook/`; outputs are in `results/`.
 
 ### Summary
-- Distinct CRC-specific metabolic signature identified.
-- Evidence of progressive metabolic shift from healthy → polyp → cancer.
-- Integrated pipeline supports **non-invasive biomarker discovery** using blood-based targeted metabolomics.
+- A CRC-associated metabolic signature separates CRC from both healthy and polyp samples in this dataset (PLS-DA and RFE-based classifiers).
+- Healthy and polyp samples were not separable (ROC AUC 0.523).
+- The selected metabolites are enriched in amino acid and nitrogen metabolism, consistent with reported CRC metabolic changes.
 
 ## Conclusion
 
-This project showcases a robust **biomarker discovery pipeline** that integrates **statistical analysis**, **biological pathway enrichment**, and **machine learning**. Through targeted LC-MS metabolomics, we identified metabolite signatures capable of distinguishing colorectal cancer (CRC) from both polyp and healthy groups. 
+This project demonstrates an end-to-end biomarker discovery workflow that combines multivariate statistics, pathway enrichment, and machine learning on targeted serum LC-MS data. In this public dataset, a panel of metabolites distinguished colorectal cancer from both polyp and healthy samples.
 
-The findings highlight strong potential for **non-invasive metabolomic biomarkers** in the **early detection**, **risk stratification**, and **monitoring of CRC progression**.
+These results are exploratory: they come from a single cohort without external validation, and cross-validated accuracy (about 78%) was lower than test-set accuracy. They motivate validation in independent cohorts before any claim about diagnostic or early-detection use.
 
-## Future Work
-
-- Validate on independent, larger datasets  
-  To ensure generalizability and clinical relevance, the metabolite-based models should be tested on external cohorts.
-
-- Explore multi-omics integration
-  
-  Combine metabolomics with other omics layers (e.g., transcriptomics, microbiome) to build more comprehensive and mechanistically informative models of CRC.
-
-- Incorporate clinical and lifestyle metadata  
-  Enhance predictive modeling by integrating key variables such as:  
-  `['Age at Consent', 'Gender', 'Height [cm]', 'Weight [kg]', 'BMI [kg/m²]', 'Smoking Status', 'Alcohol Consumption']`  
-  These features may improve classification performance and enable personalized risk prediction.  
-  - BMI is a modifiable CRC risk factor related to systemic metabolism.  
-  - Smoking and alcohol consumption are established lifestyle-related CRC risk factors.  
-  - Gender differences affect CRC risk, metabolism, and treatment response.  
-  Including these covariates can improve both predictive power and biological interpretability.
-
-- Apply model interpretability techniques  
-  Use tools such as SHAP (SHapley Additive exPlanations) to understand how each metabolite and clinical feature contributes to individual predictions.
-
-- Benchmark multiple machine learning algorithms  
-  Compare performance of Random Forest with other classifiers such as:
-  - XGBoost
-  - Support Vector Machines (SVM)
-  - Logistic regression with L1/L2 regularization  
-  This helps ensure that model performance is not algorithm-dependent.
+## Future work
+Independent validation; multi-omics integration; clinical covariates (age, sex, BMI, smoking, alcohol); SHAP-based interpretation; comparison with XGBoost, SVM, and regularized logistic regression.
 
 ## References
+Metabolomics Workbench ST000284 · MetaboAnalyst 6.0 · KEGG
 
-- **Metabolomics Workbench – ST000284**  
-  Public dataset used as the foundation for this study.  
-  [https://www.metabolomicsworkbench.org/data/DRCCMetadata.php?Mode=Study&StudyID=ST000284](https://www.metabolomicsworkbench.org/data/DRCCMetadata.php?Mode=Study&StudyID=ST000284)
-
-- **MetaboAnalyst 6.0**  
-  Used for pathway enrichment, disease signature analysis, and network interpretation.  
-  [https://www.metaboanalyst.ca/](https://www.metaboanalyst.ca/)
-
-- **KEGG Pathway Database**  
-  Referenced for functional pathway enrichment and interpretation of metabolic reprogramming.  
-  [https://www.genome.jp/kegg/pathway.html](https://www.genome.jp/kegg/pathway.html)
-
-
-
+## License and author
+MIT License. Tadiwos Getachew Asrat, PhD · [LinkedIn](https://www.linkedin.com/in/tadiwosgetachew/) · [ORCID](https://orcid.org/0009-0006-8447-196X)
