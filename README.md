@@ -16,8 +16,8 @@ Pipeline for **biomarker discovery** in colorectal cancer (CRC) using targeted s
 ---
 
 ## Data source
-Public dataset: Metabolomics Workbench study [ST000284](https://www.metabolomicsworkbench.org/data/DRCCMetadata.php?Mode=Study&StudyID=ST000284), targeted serum LC-MS profiling of CRC patients, polyp patients, and healthy controls ([n per group]).
-Original study: Zhu J, Djukovic D, Deng L, Gu H, Himmati F, Chiorean EG, Raftery D. *Colorectal cancer detection using targeted serum metabolic profiling.* J Proteome Res 2014; 13(9): 4120–4130. https://doi.org/10.1021/pr500494u
+Public dataset: Metabolomics Workbench study [ST000284](https://www.metabolomicsworkbench.org/data/DRCCMetadata.php?Mode=Study&StudyID=ST000284), targeted serum LC-MS profiling of CRC patients, polyp patients, and healthy controls.
+Original study: Zhu J, Djukovic D, Deng L, Gu H, Himmati F, Chiorean EG, Raftery D. *Colorectal cancer detection using targeted serum metabolic profiling.* J Proteome Res 2014; 13(9): 4120–4130. https://doi.org/10.1021/pr500494u. 
 This repository is an independent re-analysis of the public data.
 
 ---
