@@ -49,17 +49,18 @@ graph TD
 - CRC ranked first among disease signatures in both comparisons (7 of 54 and 10 of 54 known CRC metabolites detected).
 - Top KEGG pathways (CRC vs polyp): alanine, aspartate and glutamate metabolism; arginine biosynthesis. Also histidine, butanoate, and nitrogen metabolism.
 
-**Machine learning** (RFE feature selection, see note below)
-| Comparison | Features | Test accuracy | Test AUC | 5-fold CV accuracy |
-|---|---|---|---|---|
-| CRC vs polyp | 10 | 83% | 0.865 | 77.5% ± 4.8% |
-| CRC vs healthy | 20 | 88% | 0.923 | 77.8% |
+**Machine learning** (Feature selection was performed within the training folds only (leak-free); the original panels from the all-sample analysis are used for interpretation, not for performance.)
+| Comparison | n | Original test ROC AUC* | Leak-free single split | Leak-free repeated 5-fold CV ROC AUC | CV accuracy |
+|---|---|---|---|---|---|
+| CRC vs healthy | 158 | 0.923 | 0.818 | 0.806 ± 0.070 | 0.736 ± 0.058 |
+| CRC vs polyp | 142 | 0.865 | 0.837 | 0.803 ± 0.081 | 0.740 ± 0.061 |
 
-- Feature selection was performed on the full dataset before splitting, so the test metrics may be optimistic (see Limitations).
+*The original analysis chose metabolite panels on all samples before the train/test split, which inflates test performance (optimistic). The leak-free columns repeat the whole feature selection (in-fold filter, then RFE) inside each training fold.
+
 
 ## Limitations
 - One public dataset and no independent validation cohort, so the results are exploratory and not clinical.
-- Cross-validated accuracy (about 78%) is lower than test-set accuracy, which suggests small-sample variability.
+- Original test AUCs (0.923 and 0.865) were optimistic because of feature selection on all samples. With selection inside each fold, ROC AUC is about 0.80–0.81 (SD ≈ 0.07–0.08).
 - Healthy vs polyp showed no separation (AUC 0.523).
   
 ## Reproduce
@@ -79,7 +80,7 @@ Analysis notebooks are in `notebook/`; outputs are in `results/`.
 
 This project demonstrates an end-to-end biomarker discovery workflow that combines multivariate statistics, pathway enrichment, and machine learning on targeted serum LC-MS data. In this public dataset, a panel of metabolites distinguished colorectal cancer from both polyp and healthy samples.
 
-These results are exploratory: they come from a single cohort without external validation, and cross-validated accuracy (about 78%) was lower than test-set accuracy. They motivate validation in independent cohorts before any claim about diagnostic or early-detection use.
+These results are exploratory: they come from a single cohort without external validation, and cross-validated accuracy (about 74%) performance fell from AUC 0.87–0.92 to about 0.80 once feature selection was moved inside cross-validation. They motivate validation in independent cohorts before any claim about diagnostic or early-detection use.
 
 ## Future work
 Independent validation; multi-omics integration; clinical covariates (age, sex, BMI, smoking, alcohol); SHAP-based interpretation; comparison with XGBoost, SVM, and regularized logistic regression.
