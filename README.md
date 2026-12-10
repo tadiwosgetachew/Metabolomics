@@ -49,19 +49,28 @@ graph TD
 - CRC ranked first among disease signatures in both comparisons (7 of 54 and 10 of 54 known CRC metabolites detected).
 - Top KEGG pathways (CRC vs polyp): alanine, aspartate and glutamate metabolism; arginine biosynthesis. Also histidine, butanoate, and nitrogen metabolism.
 
-**Machine learning** (Feature selection was performed within the training folds only (leak-free); the original panels from the all-sample analysis are used for interpretation, not for performance.)
-| Comparison | n | Original test ROC AUC* | Leak-free single split | Leak-free repeated 5-fold CV ROC AUC | CV accuracy |
-|---|---|---|---|---|---|
-| CRC vs healthy | 158 | 0.923 | 0.818 | 0.806 ± 0.070 | 0.736 ± 0.058 |
-| CRC vs polyp | 142 | 0.865 | 0.837 | 0.803 ± 0.081 | 0.740 ± 0.061 |
+**Machine learning (feature selection inside cross-validation)**
+
+Feature selection was performed within the training folds only (univariate filter, then RFE with a random forest), so test samples never influence which metabolites are chosen. Filter and RFE sizes: CRC vs healthy 40 → 20 metabolites; CRC vs polyp 22 → 10. The panels from the all-sample analysis are used for interpretation, not for performance.
+
+| Comparison | n | Original test ROC AUC* | Leak-free single split | Leak-free repeated 5-fold CV ROC AUC | CV accuracy | Permutation test (200) |
+|---|---|---|---|---|---|---|
+| CRC vs healthy | 158 | 0.923 | 0.818 | 0.806 ± 0.070 | 0.736 ± 0.058 | p ≈ 0.005 |
+| CRC vs polyp | 142 | 0.865 | 0.837 | 0.803 ± 0.081 | 0.740 ± 0.061 | p ≈ 0.005 |
 
 *The original analysis chose metabolite panels on all samples before the train/test split, which inflates test performance (optimistic). The leak-free columns repeat the whole feature selection (in-fold filter, then RFE) inside each training fold.
 
+**Stable metabolites** (selected in ≥ 87% of 15 cross-validation fits)
+- CRC vs healthy: linolenic acid, histidine, hippuric acid, N-acetylglycine, glyceraldehyde
+- CRC vs polyp: glyceraldehyde, methionine, uridine, linolenic acid, hippuric acid
+- Shared: linolenic acid, hippuric acid, glyceraldehyde
 
 ## Limitations
 - One public dataset and no independent validation cohort, so the results are exploratory and not clinical.
-- Original test AUCs (0.923 and 0.865) were optimistic because of feature selection on all samples. With selection inside each fold, ROC AUC is about 0.80–0.81 (SD ≈ 0.07–0.08).
-- Healthy vs polyp showed no separation (AUC 0.523).
+- Original test ROC AUCs (0.923 and 0.865) were optimistic because feature selection used all samples. With selection repeated inside each fold, ROC AUC is about 0.80 (SD ≈ 0.07–0.08).
+- The filter and RFE panel sizes (40 → 20 and 22 → 10) were chosen from the earlier all-sample analysis, so some residual optimism is possible.
+- With 142–158 samples, performance varies noticeably between folds, so the AUC is best read as roughly 0.80, not as a precise value.
+- Healthy vs polyp showed no separation in the PLS-DA analysis (ROC AUC 0.523).
   
 ## Reproduce
 ```bash
@@ -80,7 +89,7 @@ Analysis notebooks are in `notebook/`; outputs are in `results/`.
 
 This project demonstrates an end-to-end biomarker discovery workflow that combines multivariate statistics, pathway enrichment, and machine learning on targeted serum LC-MS data. In this public dataset, a panel of metabolites distinguished colorectal cancer from both polyp and healthy samples.
 
-These results are exploratory: they come from a single cohort without external validation, and cross-validated accuracy (about 74%) performance fell from AUC 0.87–0.92 to about 0.80 once feature selection was moved inside cross-validation. They motivate validation in independent cohorts before any claim about diagnostic or early-detection use.
+These results are exploratory. They come from a single cohort without external validation, and performance fell from ROC AUC 0.87–0.92 to about 0.80 once feature selection was moved inside cross-validation (cross-validated accuracy about 74%). Permutation tests (200 shuffles, p ≈ 0.005) indicate the classifiers beat chance, and a small set of metabolites (linolenic acid, hippuric acid, glyceraldehyde) was selected consistently in both comparisons. Independent validation is needed before any claim about diagnostic or early-detection use.
 
 ## Future work
 Independent validation; multi-omics integration; clinical covariates (age, sex, BMI, smoking, alcohol); SHAP-based interpretation; comparison with XGBoost, SVM, and regularized logistic regression.
