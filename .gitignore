@@ -1,15 +1,41 @@
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
 
+# Virtual environments
+.venv/
+venv/
+
+# IDE and OS
+.vscode/
+.streamlit/
 .DS_Store
 Thumbs.db
 
+# Jupyter
 .ipynb_checkpoints/
+
+# Logs and temporary files
 *.log
 *.tmp
 *.bak
+# Testing and coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 
-.streamlit/
-.vscode/
-.venv/
+# Generated analysis outputs and local datasets
+/data/processed/
+/results/
+
+# Local archives
+/repo.zip
+/Metabolomics_code.rar
+
+# Build and packaging artifacts
+*.egg-info/
+build/
+dist/

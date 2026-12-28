@@ -1,0 +1,39 @@
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metabolomics"
+version = "0.1.0"
+description = "Modular metabolomics analysis pipeline"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "matplotlib",
+    "scikit-learn",
+    "statsmodels",
+    "plotly",
+    "openpyxl",
+    "joblib"
+]
+
+[project.optional-dependencies]
+export = [
+    "kaleido>=1.0.0"
+]
+dashboard = [
+    "streamlit",
+    "pillow"
+]
+dev = [
+    "pytest"
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
