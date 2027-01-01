@@ -39,3 +39,13 @@ coverage.xml
 *.egg-info/
 build/
 dist/
+
+# Snakemake runtime files
+.snakemake/
+
+# Temporary workflow backups
+*.pre_validation_backup
+*.bak_before_plsda_repair
+
+# Generated workflow diagrams
+workflow_dag.png
