@@ -1,4 +1,6 @@
+"""Generate figures from PLS-DA validation results."""
 
+import argparse
 from pathlib import Path
 
 from metabolomics.visualization.validation import (
@@ -6,15 +8,27 @@ from metabolomics.visualization.validation import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[1]
+def main():
+    parser = argparse.ArgumentParser(
+        description="Plot PLS-DA validation results."
+    )
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        required=True,
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+    )
+    args = parser.parse_args()
 
-VALIDATION_DIR = ROOT / "results" / "plsda_validation_full"
-
-FIGURE_DIR = VALIDATION_DIR / "figures"
+    generate_validation_figures(
+        root=args.input_dir,
+        output_dir=args.output_dir,
+    )
 
 
 if __name__ == "__main__":
-    generate_validation_figures(
-        root=VALIDATION_DIR,
-        output_dir=FIGURE_DIR,
-    )
+    main()

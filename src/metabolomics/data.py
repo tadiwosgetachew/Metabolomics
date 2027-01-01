@@ -78,7 +78,11 @@ def load_data(filepath, sheet_name="Sheet1"):
     return df
 
 
-def identify_metabolites(df):
+def identify_metabolites(
+    df,
+    group_column=GROUP_COLUMN,
+    patient_id_column=PATIENT_ID_COLUMN,
+                       ):
     """
     Identify numeric metabolite abundance columns.
 
@@ -93,8 +97,14 @@ def identify_metabolites(df):
             "Dataset contains duplicate column names."
         )
 
+    metadata_columns = [
+       group_column,
+       patient_id_column,
+       *CLINICAL_COLUMNS,
+       ]
+
     missing_metadata = [
-        col for col in METADATA_COLUMNS
+        col for col in metadata_columns
         if col not in df.columns
     ]
 
@@ -106,9 +116,8 @@ def identify_metabolites(df):
 
     metabolite_cols = [
         col for col in df.columns
-        if col not in METADATA_COLUMNS
+        if col not in metadata_columns
     ]
-
     if not metabolite_cols:
         raise ValueError(
             "No metabolite abundance columns found."
@@ -128,7 +137,11 @@ def identify_metabolites(df):
 
 
 
-def prepare_dataset(df):
+def prepare_dataset(
+    df,
+    group_column=GROUP_COLUMN,
+    patient_id_column=PATIENT_ID_COLUMN,
+):
     """
     Separate metabolite abundances from sample metadata.
 
@@ -142,10 +155,14 @@ def prepare_dataset(df):
     if df.empty:
         raise ValueError("Dataset is empty.")
 
-    metabolite_cols = identify_metabolites(df)
+    metabolite_cols = identify_metabolites(
+        df,
+        group_column=group_column,
+        patient_id_column=patient_id_column,
+)
 
     # Validate sample group labels.
-    groups = df[GROUP_COLUMN]
+    groups = df[group_column]
 
     if groups.isna().any():
         raise ValueError("Missing sample group labels detected.")
@@ -164,7 +181,13 @@ def prepare_dataset(df):
     X.index = pd.Index(sample_ids, name="sample_id")
 
     # Sample and clinical metadata.
-    metadata = df[METADATA_COLUMNS].copy()
+    metadata_columns = [
+        group_column,
+        patient_id_column,
+        *CLINICAL_COLUMNS,
+]
+
+    metadata = df[metadata_columns].copy()
     metadata.index = pd.Index(sample_ids, name="sample_id")
 
     # Reject infinite values, but preserve NaNs for imputation.
@@ -183,6 +206,8 @@ def prepare_dataset(df):
 def load_metabolomics_data(
     filepath,
     sheet_name="Sheet1",
+    group_column=GROUP_COLUMN,
+    patient_id_column=PATIENT_ID_COLUMN,
 ):
     """
     Complete data-loading entry point.
@@ -198,11 +223,15 @@ def load_metabolomics_data(
         sheet_name=sheet_name,
     )
 
-    X, metadata = prepare_dataset(raw)
+    X, metadata = prepare_dataset(
+        raw,
+        group_column=group_column,
+        patient_id_column=patient_id_column,
+    )
 
     return {
         "raw": raw,
         "X": X,
         "metadata": metadata,
-        "groups": metadata[GROUP_COLUMN],
+        "groups": metadata[group_column],
     }

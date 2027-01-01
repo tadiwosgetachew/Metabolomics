@@ -1,16 +1,18 @@
 
 """Compare four exploratory PCA preprocessing configurations."""
 
+import argparse
 from pathlib import Path
-
+import json
 import pandas as pd
 
-from metabolomics.data import load_metabolomics_data
+from metabolomics.data import (
+    GROUP_COLUMN,
+    PATIENT_ID_COLUMN,
+    load_metabolomics_data,
+)
 from metabolomics.exploratory import run_pca
 
-
-DATA_PATH = Path("data/processed/metabolomics_224_samples.xlsx")
-OUTPUT_DIR = Path("results/pca/comparison")
 
 CONFIGURATIONS = {
     "raw_standard": {"transform": "none", "scaling": "standard"},
@@ -21,8 +23,56 @@ CONFIGURATIONS = {
 
 
 def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    dataset = load_metabolomics_data(DATA_PATH)
+    parser = argparse.ArgumentParser(
+        description="Compare PCA preprocessing configurations."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="Path to the processed metabolomics dataset.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+    )
+    parser.add_argument("--group-column", default=GROUP_COLUMN)
+    parser.add_argument(
+        "--patient-id-column",
+        default=PATIENT_ID_COLUMN,
+    )
+
+    args = parser.parse_args()
+    input_path = args.input
+    output_dir = args.output_dir
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    config = {
+        "input_dataset": str(input_path),
+        "output_directory": str(output_dir),
+        "analysis": "exploratory_pca_preprocessing_comparison",
+        "configurations": CONFIGURATIONS,
+        "n_components": 5,
+        "missing_strategy": "mean",
+        "random_state": 42,
+        "outputs": [
+            "configuration-specific scores",
+            "configuration-specific loadings",
+            "configuration-specific explained variance",
+            "comparison_summary.csv",
+        ],
+    }
+
+    (output_dir / "pca_comparison_config.json").write_text(
+        json.dumps(config, indent=4),
+        encoding="utf-8",
+    )
+    dataset = load_metabolomics_data(
+        input_path,
+        group_column=args.group_column,
+        patient_id_column=args.patient_id_column,
+    )
     X = dataset["X"]
 
     rows = []
@@ -53,16 +103,17 @@ def main():
             }
         )
 
-        result.scores.to_csv(OUTPUT_DIR / f"{name}_scores.csv")
-        result.loadings.to_csv(OUTPUT_DIR / f"{name}_loadings.csv")
+        result.scores.to_csv(output_dir / f"{name}_scores.csv")
+        result.loadings.to_csv(output_dir / f"{name}_loadings.csv")
         variance.to_csv(
-            OUTPUT_DIR / f"{name}_explained_variance.csv", index=False
+            output_dir / f"{name}_explained_variance.csv",
+            index=False,
         )
 
     summary = pd.DataFrame(rows)
-    summary.to_csv(OUTPUT_DIR / "comparison_summary.csv", index=False)
+    summary.to_csv(output_dir / "comparison_summary.csv", index=False)
     print(summary.to_string(index=False))
-    print(f"\nComparison outputs saved in: {OUTPUT_DIR}")
+    print(f"\nComparison outputs saved in: {output_dir}")
 
 
 if __name__ == "__main__":

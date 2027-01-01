@@ -257,38 +257,42 @@ def plot_multiclass_roc(root, output_dir):
             name,
         )
 
-
 def plot_auc_comparison(root, output_dir):
     """Compare binary and multiclass AUC estimates with bootstrap CIs."""
 
     records = []
 
-    for model in ("C_vs_H", "C_vs_P", "H_vs_P"):
+    for model in ("C_vs_H", "C_vs_P", "H_vs_P", "C_H_P"):
+        metric = (
+            "macro_roc_auc_ovr"
+            if model == "C_H_P"
+            else "roc_auc"
+        )
+
         for components in (1, 2):
-            data = _read_bootstrap(root, model, components)
-            row = _bootstrap_row(data, "roc_auc")
+            bootstrap_path = (
+                _model_dir(root, model, components)
+                / "bootstrap_confidence_intervals.csv"
+            )
+
+            if not bootstrap_path.is_file():
+                continue
+
+            data = pd.read_csv(bootstrap_path)
+            row = _bootstrap_row(data, metric)
 
             if row is not None:
                 records.append({
-                    "model": MODEL_NAMES[model],
+                    "model": (
+                        "Multiclass macro OVR"
+                        if model == "C_H_P"
+                        else MODEL_NAMES[model]
+                    ),
                     "components": components,
                     "estimate": row["estimate"],
                     "lower": row["ci_lower"],
                     "upper": row["ci_upper"],
                 })
-
-    for components in (1, 2):
-        data = _read_bootstrap(root, "C_H_P", components)
-        row = _bootstrap_row(data, "macro_roc_auc_ovr")
-
-        if row is not None:
-            records.append({
-                "model": "Multiclass macro OVR",
-                "components": components,
-                "estimate": row["estimate"],
-                "lower": row["ci_lower"],
-                "upper": row["ci_upper"],
-            })
 
     if not records:
         print("No matching ROC-AUC bootstrap metrics found.")
@@ -303,8 +307,13 @@ def plot_auc_comparison(root, output_dir):
 
     for components in (1, 2):
         subset = data[data["components"] == components]
+
+        if subset.empty:
+            continue
+
         y_positions = [
-            positions[models.index(model)] + offsets[components]
+            positions[models.index(model)]
+            + offsets[components]
             for model in subset["model"]
         ]
 
@@ -320,7 +329,12 @@ def plot_auc_comparison(root, output_dir):
             label=f"{components} component(s)",
         )
 
-    ax.axvline(0.5, linestyle="--", color="grey", label="Chance")
+    ax.axvline(
+        0.5,
+        linestyle="--",
+        color="grey",
+        label="Chance",
+    )
     ax.set_yticks(positions)
     ax.set_yticklabels(models)
     ax.set_xlim(0, 1)
@@ -334,8 +348,6 @@ def plot_auc_comparison(root, output_dir):
         Path(output_dir) / "performance_metrics",
         "roc_auc_comparison",
     )
-
-
 def plot_confusion_matrices(root, output_dir):
     """Plot row-normalized confusion matrices."""
 

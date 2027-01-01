@@ -1,0 +1,151 @@
+
+# =========================
+# Input data
+# =========================
+
+raw_data: "data/CRC raw data for SUR analysis_ updated with patient ID.xlsx"
+
+processed_data: "data/processed/metabolomics_224_samples.xlsx"
+
+# =========================
+inputs:
+  pathway_enrichment: "data/pathway_results.csv"
+  pathway_network: "data/network_enrichment_pathway_0.csv"
+  msea_c_vs_h: "data/msea_ora_result_C_vs_H_blood.csv"
+  msea_c_vs_p: "data/msea_ora_result_C_vs_P_blood.csv"
+
+# Dataset columns
+# =========================
+
+groups_column: "Groups"
+
+patient_id_column: "Patient   ID"
+
+dataset:
+  expected_samples: 224
+  expected_unique_patients: 224
+  expected_metabolite_features: 113
+
+# =========================
+# Output paths
+# =========================
+
+outputs:
+  deduplication_audit: "data/processed/deduplication_audit.csv"
+
+  dataset_verification: "results/qc/dataset_verification.json"
+
+  pca:
+    scores: "results/pca/pca_scores.csv"
+    loadings: "results/pca/pca_loadings.csv"
+    variance: "results/pca/pca_explained_variance.csv"
+    config: "results/pca/pca_config.json"
+    comparison: "results/pca/comparison"
+
+  plsda:
+    scores: "results/plsda/plsda_scores.csv"
+    loadings: "results/plsda/plsda_loadings.csv"
+    vip: "results/plsda/plsda_vip_scores.csv"
+    config: "results/plsda/plsda_config.json"
+
+  pairwise_plsda: "results/pairwise_plsda"
+  volcano_plots: "results/differential_analysis/volcano"
+  heatmaps:
+    significant: "results/figures/heatmaps/significant"
+    variable: "results/figures/heatmaps/variable"
+
+  clinical_check: "results/clinical_check.txt"
+  pathway: "results/figures/pathway"
+  msea: "results/figures/msea"
+  plsda_validation: "results/plsda_validation_patient_aware"
+  association: "results/association"
+  machine_learning: "results/machine_learning"
+
+# Volcano plot parameters
+# =========================
+
+volcano:
+  alpha: 0.05
+  fold_change_threshold: 1.0
+
+heatmaps:
+  significant:
+    vip_threshold: 1.0
+    fdr_threshold: 0.05
+    transform: "none"
+    scaling: "zscore"
+  variable:
+    top_n: [30, 50]
+    transform: "none"
+    scaling: "zscore"
+
+# =========================
+pathway:
+  alpha: 0.05
+  top_n: 20
+  export_png: false
+
+msea:
+  alpha: 0.05
+  top_n: 25
+  export_png: false
+
+# Logs
+# =========================
+
+logs:
+  create_dataset: "logs/create_analysis_dataset.log"
+  verify_dataset: "logs/verify_analysis_dataset.log"
+  pca: "logs/run_pca.log"
+  plsda: "logs/run_plsda.log"
+  pairwise: "logs/run_pairwise_analysis.log"
+  volcano: "logs/generate_volcano_plots.log"
+  significant_heatmaps: "logs/run_significant_heatmaps.log"
+  variable_heatmaps: "logs/run_variable_heatmaps.log"
+  clinical: "logs/check_clinical_confounders.log"
+  pca_comparison: "logs/compare_pca_transformations.log"
+  pathway: "logs/run_pathway_visualization.log"
+  msea: "logs/run_msea_visualization.log"
+  plsda_validation: "logs/run_plsda_validation.log"
+  validation_figures: "logs/plot_validation_results.log"
+
+# =========================
+  association: "logs/run_association.log"
+  machine_learning: "logs/run_machine_learning.log"
+
+# Workflow scripts
+# =========================
+
+scripts:
+  create_dataset: "scripts/create_analysis_dataset.py"
+  verify_dataset: "scripts/verify_analysis_dataset.py"
+  pca: "scripts/run_pca.py"
+  plsda: "scripts/run_plsda.py"
+  pairwise: "scripts/run_pairwise_analysis.py"
+  volcano: "scripts/generate_volcano_plots.py"
+  significant_heatmaps: "scripts/run_significant_heatmaps.py"
+  variable_heatmaps: "scripts/run_variable_heatmaps.py"
+  clinical: "scripts/check_clinical_confounders.py"
+  pca_comparison: "scripts/compare_pca_transformations.py"
+  pathway: "scripts/run_pathway_visualization.py"
+  msea: "scripts/run_msea_visualization.py"
+  plsda_validation: "scripts/run_plsda_validation.py"
+  validation_figures: "scripts/plot_validation_results.py"
+  association: "src/metabolomics/association.py"
+  machine_learning: "scripts/run_machine_learning.py"
+
+
+# =========================
+# PLS-DA validation
+# =========================
+
+validation:
+  plsda:
+    component_settings: [1, 2]
+    primary_components: 1
+    n_splits: 5
+    n_repeats: 10
+    n_bootstrap: 2000
+    n_permutations: 1000
+    confidence_level: 0.95
+    random_state: 42

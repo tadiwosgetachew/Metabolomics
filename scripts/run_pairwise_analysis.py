@@ -1,20 +1,22 @@
 
 """Run pairwise PLS-DA and differential analysis."""
 
+import argparse
 from pathlib import Path
 
 import numpy as np
 
-from metabolomics.data import load_metabolomics_data
+from metabolomics.data import (
+    GROUP_COLUMN,
+    PATIENT_ID_COLUMN,
+    load_metabolomics_data,
+)
 from metabolomics.analysis.pairwise import (
     run_pairwise_analysis,
     summarize_pairwise_candidates,
 )
 from metabolomics.exploratory.plsda import run_plsda
-from metabolomics.visualization.plsda import (
-    plot_plsda_scores,
-    plot_plsda_vip,
-)
+
 
 from metabolomics.visualization.plsda import (
     plot_plsda_scores,
@@ -25,11 +27,6 @@ from metabolomics.visualization.plsda import (
 # ---------------------------------------------------------
 # Paths and configuration
 # ---------------------------------------------------------
-
-ROOT = Path(__file__).resolve().parents[1]
-
-DATA_PATH = ROOT / "data" / "processed" / "metabolomics_224_samples.xlsx"
-OUTPUT_DIR = ROOT / "results" / "pairwise_plsda"
 
 ALPHA = 0.05
 VIP_THRESHOLD = 1.0
@@ -65,13 +62,41 @@ def calculate_common_axis_range(score_frames, column, padding=0.08):
 def main():
     """Execute pairwise PLS-DA and differential analysis."""
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(
+        description="Run pairwise PLS-DA and differential analysis."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+        help="Path to the processed metabolomics dataset.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+    )
+    parser.add_argument("--group-column", default=GROUP_COLUMN)
+    parser.add_argument(
+        "--patient-id-column",
+        default=PATIENT_ID_COLUMN,
+    )
+
+    args = parser.parse_args()
+    input_path = args.input
+    output_dir = args.output_dir
+
+    output_dir.mkdir(parents=True, exist_ok=True)
 
     print("=" * 65)
     print("PAIRWISE PLS-DA AND DIFFERENTIAL ANALYSIS")
     print("=" * 65)
 
-    dataset = load_metabolomics_data(DATA_PATH)
+    dataset = load_metabolomics_data(
+        input_path,
+        group_column=args.group_column,
+        patient_id_column=args.patient_id_column,
+    )
 
     X = dataset["X"]
     groups = dataset["groups"]
@@ -97,7 +122,7 @@ def main():
 
     summary = summarize_pairwise_candidates(results)
 
-    summary_path = OUTPUT_DIR / "pairwise_candidate_summary.csv"
+    summary_path = output_dir / "pairwise_candidate_summary.csv"
     summary.to_csv(summary_path, index=False)
 
     print("\nPAIRWISE CANDIDATE SUMMARY")
@@ -148,7 +173,7 @@ def main():
 
     for comparison, result in results.items():
 
-        comparison_dir = OUTPUT_DIR / comparison
+        comparison_dir = output_dir / comparison
         comparison_dir.mkdir(parents=True, exist_ok=True)
 
         print(f"\nProcessing {comparison}...")
@@ -201,16 +226,16 @@ def main():
 
         # 1D PLS1 scores by group.
         pls1_group_fig = plot_plsda_scores_by_group(
-        scores=exploratory.scores,
-        groups=exploratory_groups,
-        component=exploratory.scores.columns[0],
-        title=f"PLS1 Scores by Group: {comparison}",
-    )
+            scores=exploratory.scores,
+            groups=exploratory_groups,
+            component=exploratory.scores.columns[0],
+            title=f"PLS1 Scores by Group: {comparison}",
+        )
 
         pls1_group_fig.write_html(
-        comparison_dir / "plsda_1component_scores_by_group.html",
-        include_plotlyjs=True,
-    )
+            comparison_dir / "plsda_1component_scores_by_group.html",
+            include_plotlyjs=True,
+        )
 
         print(f"  Samples: {len(result.plsda.scores)}")
         print(f"  Metabolites: {len(result.integrated)}")
@@ -220,7 +245,7 @@ def main():
 
     print("\n" + "=" * 65)
     print("PAIRWISE ANALYSIS COMPLETED")
-    print(f"Results saved under: {OUTPUT_DIR}")
+    print(f"Results saved under: {output_dir}")
     print("=" * 65)
 
 

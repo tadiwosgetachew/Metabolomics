@@ -1,23 +1,6 @@
+"""Generate clustered heatmaps for the most variable metabolites."""
 
-"""
-Generate clustered heatmaps for the most variable metabolites.
-
-Working dataset:
-    data/processed/metabolomics_224_samples.xlsx
-
-Selection:
-    Top 30 and top 50 most variable metabolites.
-
-Preprocessing:
-    No transformation.
-    Z-score scaling.
-
-Outputs:
-    results/figures/heatmaps/
-        heatmap_top_30_variable.html
-        heatmap_top_50_variable.html
-"""
-
+import argparse
 from pathlib import Path
 
 from metabolomics.data import load_metabolomics_data
@@ -28,97 +11,84 @@ from metabolomics.visualization.heatmap import (
 )
 
 
-# ---------------------------------------------------------
-# CONFIGURATION
-# ---------------------------------------------------------
+def parse_top_n(value):
+    try:
+        values = tuple(int(item.strip()) for item in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            "Top-N values must be comma-separated positive integers."
+        ) from exc
 
-ROOT = Path(__file__).resolve().parents[1]
+    if not values or any(item < 1 for item in values):
+        raise argparse.ArgumentTypeError(
+            "Top-N values must be positive integers."
+        )
+    if len(set(values)) != len(values):
+        raise argparse.ArgumentTypeError(
+            "Top-N values must not contain duplicates."
+        )
+    return values
 
-DATA_PATH = (
-    ROOT
-    / "data"
-    / "processed"
-    / "metabolomics_224_samples.xlsx"
-)
-
-OUTPUT_DIR = (
-    ROOT
-    / "results"
-    / "figures"
-    / "heatmaps"
-)
-
-TOP_N_VALUES = (30, 50)
-
-
-# ---------------------------------------------------------
-# MAIN WORKFLOW
-# ---------------------------------------------------------
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="Generate heatmaps for the most variable metabolites."
+    )
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--group-column", required=True)
+    parser.add_argument("--patient-id-column", required=True)
+    parser.add_argument("--top-n", type=parse_top_n, default=(30, 50))
+    parser.add_argument("--transform", choices=["none", "log2"], default="none")
+    parser.add_argument("--scaling", choices=["zscore", "none"], default="zscore")
+    args = parser.parse_args()
 
-    print("Loading metabolomics dataset...")
-
-    data = load_metabolomics_data(DATA_PATH)
-
+    data = load_metabolomics_data(
+        args.input,
+        group_column=args.group_column,
+        patient_id_column=args.patient_id_column,
+    )
     X = data["X"]
     groups = data["groups"]
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Samples: {X.shape[0]}")
     print(f"Available metabolites: {X.shape[1]}")
 
-    OUTPUT_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    for top_n in TOP_N_VALUES:
-
-        print(
-            f"\nPreparing top {top_n} variable metabolites..."
-        )
+    for top_n in args.top_n:
+        if top_n > X.shape[1]:
+            raise ValueError(
+                f"Requested top_n={top_n}, but only {X.shape[1]} "
+                "metabolites are available."
+            )
 
         heatmap_data = prepare_heatmap_data(
             X=X,
             groups=groups,
             top_n=top_n,
-            transform="none",
-            scaling="zscore",
-        )
-
-        print(
-            "Prepared shape:",
-            heatmap_data.values.shape,
-        )
-
-        print(
-            "Selection method:",
-            heatmap_data.selection_method,
+            transform=args.transform,
+            scaling=args.scaling,
         )
 
         fig = plot_clustered_heatmap(
             heatmap_data,
-            title=(
-                f"Top {top_n} Most Variable Metabolites "
-                f"— 224 Samples"
-            ),
+            title=f"Top {top_n} Most Variable Metabolites",
             width=1500,
             height=1100,
         )
 
         output_path = (
-            OUTPUT_DIR
-            / f"heatmap_top_{top_n}_variable.html"
+            args.output_dir / f"heatmap_top_{top_n}_variable.html"
+        )
+        save_clustered_heatmap(fig, output_path)
+
+        print(
+            f"Saved: {output_path}; "
+            f"shape={heatmap_data.values.shape}"
         )
 
-        save_clustered_heatmap(
-            fig,
-            output_path,
-        )
-
-        print(f"Saved: {output_path}")
-
-    print("\nVARIABLE METABOLITE HEATMAPS COMPLETED")
+    print("Variable metabolite heatmaps completed.")
 
 
 if __name__ == "__main__":

@@ -1,20 +1,55 @@
 """Run the legacy-compatible two-component PCA workflow."""
-
+import argparse
 import json
 from pathlib import Path
 
-from metabolomics.data import load_metabolomics_data
+
+from metabolomics.data import (
+    GROUP_COLUMN,
+    PATIENT_ID_COLUMN,
+    load_metabolomics_data,
+)
 from metabolomics.exploratory import run_pca, summarize_pca
 
 
-DATA_PATH = Path("data/processed/metabolomics_224_samples.xlsx")
-OUTPUT_DIR = Path("results/pca")
-
-
 def main():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(
+        description="Run the metabolomics PCA workflow."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        required=True,
+    )
+    parser.add_argument(
+        "--group-column",
+        default=GROUP_COLUMN,
+    )
+    parser.add_argument(
+        "--patient-id-column",
+        default=PATIENT_ID_COLUMN,
+    )
 
-    dataset = load_metabolomics_data(DATA_PATH)
+    parser.add_argument("--scores-output", type=Path, required=True)
+    parser.add_argument("--loadings-output", type=Path, required=True)
+    parser.add_argument("--variance-output", type=Path, required=True)
+    parser.add_argument("--config-output", type=Path, required=True)
+
+    args = parser.parse_args()
+
+    for output_path in (
+        args.scores_output,
+        args.loadings_output,
+        args.variance_output,
+        args.config_output,
+    ):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    dataset = load_metabolomics_data(
+        args.input,
+        group_column=args.group_column,
+        patient_id_column=args.patient_id_column,
+   )
     X = dataset["X"]
     groups = dataset["groups"]
 
@@ -34,20 +69,22 @@ def main():
     )
 
     scores = result.scores.copy()
-    scores.insert(0, "Groups", groups.reindex(scores.index))
+    scores.insert(
+        0,
+        args.group_column,
+        groups.reindex(scores.index),
+    )
     scores.index.name = "sample_id"
-    scores.to_csv(OUTPUT_DIR / "pca_scores.csv", index=True)
+    scores.to_csv(args.scores_output, index=True)
 
     loadings = result.loadings.copy()
-    loadings.to_csv(OUTPUT_DIR / "pca_loadings.csv", index=True)
+    loadings.to_csv(args.loadings_output, index=True)
 
     variance = summarize_pca(result)
-    variance.to_csv(
-        OUTPUT_DIR / "pca_explained_variance.csv", index=False
-    )
+    variance.to_csv(args.variance_output, index=False)
 
     config = {
-        "input_file": str(DATA_PATH),
+        "input_file": str(args.input),
         "n_samples": int(X.shape[0]),
         "n_metabolites_input": int(X.shape[1]),
         "n_metabolites_used": int(result.transformed_data.shape[1]),
@@ -64,8 +101,9 @@ def main():
             variance["explained_variance_ratio"].sum() * 100
         ),
     }
-    (OUTPUT_DIR / "pca_config.json").write_text(
-        json.dumps(config, indent=2), encoding="utf-8"
+    args.config_output.write_text(
+        json.dumps(config, indent=2),
+        encoding="utf-8",
     )
 
     print("\nExplained variance")
@@ -76,7 +114,10 @@ def main():
         f"{config['explained_variance_pc1_pc2_percent']:.2f}%"
     )
     print(f"Excluded constant metabolites: {result.excluded_features}")
-    print(f"\nResults saved in: {OUTPUT_DIR}")
+    print(f"\nPCA scores saved to: {args.scores_output}")
+    print(f"PCA loadings saved to: {args.loadings_output}")
+    print(f"PCA variance saved to: {args.variance_output}")
+    print(f"PCA configuration saved to: {args.config_output}")
 
 
 if __name__ == "__main__":

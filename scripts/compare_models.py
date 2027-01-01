@@ -1,5 +1,6 @@
-"""Run from the repo root: python scripts/compare_models.py"""
+
 import argparse, warnings
+import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -20,6 +21,7 @@ warnings.filterwarnings("ignore", category=FutureWarning)
 DATA = "data/CRC raw data for SUR analysis_ updated with patient ID.xlsx"
 # Diagnosis and Stage are left out on purpose: they reveal the label
 NUMERIC = ["Age at  Consent"]
+
 CATEGORY = ["Gender", "Smoking condition", "Drink   Alcohol?"]
 MODELS = {
     "random_forest": (RandomForestClassifier(n_estimators=200, random_state=42),
@@ -51,6 +53,43 @@ def main():
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--out", default="results/model_comparison")
     args = ap.parse_args()
+    config = {
+        "input_dataset": str(Path(args.data)),
+        "output_directory": str(Path(args.out)),
+        "comparisons": ["C_vs_H", "C_vs_P"],
+        "feature_sets": ["clinical", "metabolites", "both"],
+        "models": {
+            "random_forest": {
+                "n_estimators": 200,
+                "min_samples_leaf": [1, 5],
+                "random_state": 42,
+            },
+            "elastic_net": {
+                "penalty": "elasticnet",
+                "solver": "saga",
+                "max_iter": 10000,
+                "C": [0.01, 0.1, 1],
+                "l1_ratio": [0.2, 0.8],
+            },
+            "svm_rbf": {
+                "C": [0.1, 1, 10],
+            },
+        },
+        "cross_validation": {
+            "outer_folds": 5,
+            "outer_repeats": args.repeats,
+            "inner_folds": 4,
+            "splitter": "StratifiedGroupKFold",
+        },
+        "scoring": "roc_auc",
+    }
+
+    config_path = Path(args.out) / "model_comparison_config.json"
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(
+        json.dumps(config, indent=4),
+        encoding="utf-8",
+    )
     df = load_data(args.data)
     mets = identify_metabolites(df)
     for c in NUMERIC:

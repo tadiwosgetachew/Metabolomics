@@ -172,6 +172,20 @@ def parse_arguments() -> argparse.Namespace:
     )
 
     parser.add_argument(
+        "--input",
+        type=Path,
+        default=DATA_PATH,
+        help="Processed input workbook.",
+    )
+
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=OUTPUT_ROOT,
+        help="Directory for machine-learning outputs.",
+    )
+
+    parser.add_argument(
         "--smoke-test",
         action="store_true",
         help=(
@@ -741,7 +755,13 @@ def run_biological_signature_analysis(
 def main() -> int:
     """Execute the complete machine-learning workflow."""
 
+    global DATA_PATH, OUTPUT_ROOT
+
     args = parse_arguments()
+
+    DATA_PATH = args.input.resolve()
+    OUTPUT_ROOT = args.output_dir.resolve()
+    OUTPUT_ROOT.mkdir(parents=True, exist_ok=True)
 
     if args.n_jobs < 1:
         raise ValueError(

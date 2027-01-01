@@ -16,6 +16,7 @@ Each metabolite gets a status: ok, too_few_samples, constant or fit_failed.
 Only ``ok`` rows enter the BH-FDR correction, which is applied separately
 within each comparison and each model.
 """
+import argparse
 from pathlib import Path
 import warnings
 
@@ -161,15 +162,58 @@ def summarise(table):
     return pd.DataFrame(rows)
 
 
-def main():
-    df = load_data(DATA_PATH)
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    table = pd.concat([run_associations(df, c) for c in COMPARISONS], ignore_index=True)
-    table = table.sort_values(["comparison", "model", "p_value"])
-    table.to_csv(OUTPUT_DIR / "logistic_associations.csv", index=False)
+def main(argv=None):
+    """Run association analyses using configurable input and output paths."""
+
+    parser = argparse.ArgumentParser(
+        description="Run covariate-adjusted metabolite association analyses."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=DATA_PATH,
+        help="Processed input workbook.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=OUTPUT_DIR,
+        help="Directory for association results.",
+    )
+    args = parser.parse_args(argv)
+
+    input_path = args.input.resolve()
+    output_dir = args.output_dir.resolve()
+
+    if not input_path.is_file():
+        raise FileNotFoundError(
+            f"Processed dataset not found: {input_path}"
+        )
+
+    df = load_data(input_path)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    table = pd.concat(
+        [run_associations(df, comparison) for comparison in COMPARISONS],
+        ignore_index=True,
+    )
+    table = table.sort_values(
+        ["comparison", "model", "p_value"]
+    )
+    table.to_csv(
+        output_dir / "logistic_associations.csv",
+        index=False,
+    )
+
     summary = summarise(table)
-    summary.to_csv(OUTPUT_DIR / "logistic_summary.csv", index=False)
-    encoding_table().to_csv(OUTPUT_DIR / "covariate_encodings.csv", index=False)
+    summary.to_csv(
+        output_dir / "logistic_summary.csv",
+        index=False,
+    )
+    encoding_table().to_csv(
+        output_dir / "covariate_encodings.csv",
+        index=False,
+    )
     print(summary.to_string(index=False))
 
 

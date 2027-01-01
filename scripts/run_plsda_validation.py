@@ -17,12 +17,17 @@ Sensitivity analysis:
 """
 
 from pathlib import Path
+import argparse
+import json
 
 import pandas as pd
 import plotly.graph_objects as go
 from sklearn.metrics import roc_auc_score
 
-from metabolomics.data import load_metabolomics_data
+from metabolomics.data import (
+    PATIENT_ID_COLUMN,
+    load_metabolomics_data,
+)
 from metabolomics.validation.plsda_validation import validate_plsda
 from metabolomics.validation.plsda_multiclass import (
     validate_plsda_multiclass,
@@ -37,7 +42,7 @@ from metabolomics.validation.permutation import run_permutation_test
 ROOT = Path(__file__).resolve().parents[1]
 
 DATA_PATH = ROOT / "data" / "processed" / "metabolomics_224_samples.xlsx"
-OUTPUT_DIR = ROOT / "results" / "plsda_validation"
+OUTPUT_DIR = ROOT / "results" / "plsda_validation_patient_aware"
 
 COMPARISONS = (
     ("C", "H"),
@@ -227,11 +232,14 @@ def save_binary_outputs(result, output_dir):
         output_dir / "confusion_matrix.csv",
     )
 
-    vip_output = (
-        result.vip_stability
-        .rename_axis("metabolite")
-        .reset_index()
-    )
+    vip_output = result.vip_stability.copy()
+
+    if "metabolite" not in vip_output.columns:
+        vip_output = (
+            vip_output
+            .rename_axis("metabolite")
+            .reset_index()
+        )
 
     vip_output.to_csv(
         output_dir / "vip_stability.csv",
@@ -245,7 +253,6 @@ def save_binary_outputs(result, output_dir):
         f"Cross-validated Confusion Matrix: {result.comparison}",
         output_dir / "confusion_matrix.html",
     )
-
 
 def save_multiclass_outputs(result, output_dir):
     """Save multiclass validation outputs."""
@@ -295,7 +302,9 @@ def save_multiclass_outputs(result, output_dir):
     )
 
 
-def run_binary_validation(X, groups, comparison, n_components, output_dir):
+def run_binary_validation(
+    X, groups, patient_ids, comparison, n_components, output_dir
+):
     """Run binary cross-validation and bootstrap confidence intervals."""
 
     result = validate_plsda(
@@ -306,6 +315,7 @@ def run_binary_validation(X, groups, comparison, n_components, output_dir):
         n_repeats=N_REPEATS,
         n_permutations=0,
         random_state=RANDOM_STATE,
+        patient_ids=patient_ids,
     )
 
     save_binary_outputs(result, output_dir)
@@ -358,7 +368,9 @@ def run_binary_validation(X, groups, comparison, n_components, output_dir):
     return summary
 
 
-def run_multiclass_validation(X, groups, n_components, output_dir):
+def run_multiclass_validation(
+    X, groups, patient_ids, n_components, output_dir
+):
     """Run multiclass cross-validation and bootstrap confidence intervals."""
 
     result = validate_plsda_multiclass(
@@ -368,6 +380,7 @@ def run_multiclass_validation(X, groups, n_components, output_dir):
         n_splits=N_SPLITS,
         n_repeats=N_REPEATS,
         random_state=RANDOM_STATE,
+        patient_ids=patient_ids,
     )
 
     save_multiclass_outputs(result, output_dir)
@@ -421,11 +434,10 @@ def run_multiclass_validation(X, groups, n_components, output_dir):
     return summary
 
 
-def run_primary_permutation_tests(X, groups):
-    """Run four primary one-component permutation tests."""
+def run_primary_permutation_tests(X, groups, patient_ids):
+    """Run four primary one-component patient-level permutation tests."""
 
     permutation_rows = []
-
     models = []
 
     for group1, group2 in COMPARISONS:
@@ -437,14 +449,17 @@ def run_primary_permutation_tests(X, groups):
                 comparison,
                 X.loc[mask],
                 groups.loc[mask],
+                patient_ids.loc[mask],
                 "binary",
             )
         )
 
-    models.append(("C_H_P", X, groups, "multiclass"))
+    models.append(
+        ("C_H_P", X, groups, patient_ids, "multiclass")
+    )
 
-    for model_name, X_model, groups_model, model_type in models:
-        print("\n" + "-" * 60)
+    for model_name, X_model, groups_model, ids_model, model_type in models:
+        print("\\n" + "-" * 60)
         print(f"Permutation testing: {model_name}")
         print(f"Model type: {model_type}")
         print(f"Permutations: {N_PERMUTATIONS}")
@@ -454,7 +469,6 @@ def run_primary_permutation_tests(X, groups):
             / "checkpoints"
             / f"permutation_{model_name}_1component.csv"
         )
-
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
         result = run_permutation_test(
@@ -468,12 +482,11 @@ def run_primary_permutation_tests(X, groups):
             random_state=RANDOM_STATE,
             checkpoint_path=checkpoint_path,
             resume=True,
+            patient_ids=ids_model,
         )
 
         model_output = (
-            OUTPUT_DIR
-            / model_name
-            / "1_component"
+            OUTPUT_DIR / model_name / "1_component"
         )
         model_output.mkdir(parents=True, exist_ok=True)
 
@@ -489,7 +502,8 @@ def run_primary_permutation_tests(X, groups):
                 "observed_balanced_accuracy": result.observed_statistic,
                 "permutation_pvalue": result.pvalue,
                 "n_permutations": result.n_completed,
-                "checkpoint": str(checkpoint_path.relative_to(ROOT)),
+                "checkpoint": str(checkpoint_path),
+                "patient_aware": True,
             }
         )
 
@@ -516,91 +530,175 @@ def run_primary_permutation_tests(X, groups):
 
 
 def main():
-    """Run the complete binary and multiclass PLS-DA validation workflow."""
+    """Run patient-aware binary and multiclass PLS-DA validation."""
+
+    global DATA_PATH
+    global OUTPUT_DIR
+    global N_SPLITS
+    global N_REPEATS
+    global N_BOOTSTRAP
+    global N_PERMUTATIONS
+    global CONFIDENCE_LEVEL
+    global RANDOM_STATE
+    global COMPONENT_SETTINGS
+    global PRIMARY_COMPONENTS
+
+    parser = argparse.ArgumentParser(
+        description="Run patient-aware PLS-DA validation."
+    )
+    parser.add_argument("--input", type=Path, default=DATA_PATH)
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--patient-id-column", default=PATIENT_ID_COLUMN)
+    parser.add_argument("--n-splits", type=int, default=N_SPLITS)
+    parser.add_argument("--n-repeats", type=int, default=N_REPEATS)
+    parser.add_argument("--n-bootstrap", type=int, default=N_BOOTSTRAP)
+    parser.add_argument("--n-permutations", type=int, default=N_PERMUTATIONS)
+    parser.add_argument("--confidence-level", type=float, default=CONFIDENCE_LEVEL)
+    parser.add_argument("--random-state", type=int, default=RANDOM_STATE)
+    parser.add_argument(
+        "--components",
+        type=int,
+        nargs="+",
+        default=list(COMPONENT_SETTINGS),
+    )
+    parser.add_argument("--primary-components", type=int, default=PRIMARY_COMPONENTS)
+
+    args = parser.parse_args()
+
+    DATA_PATH = args.input
+    OUTPUT_DIR = args.output_dir
+    N_SPLITS = args.n_splits
+    N_REPEATS = args.n_repeats
+    N_BOOTSTRAP = args.n_bootstrap
+    N_PERMUTATIONS = args.n_permutations
+    CONFIDENCE_LEVEL = args.confidence_level
+    RANDOM_STATE = args.random_state
+    COMPONENT_SETTINGS = tuple(args.components)
+    PRIMARY_COMPONENTS = args.primary_components
+
+    if PRIMARY_COMPONENTS not in COMPONENT_SETTINGS:
+        raise ValueError(
+            "Primary components must be included in component settings."
+        )
+
+    if N_SPLITS < 2 or N_REPEATS < 1:
+        raise ValueError("Cross-validation splits/repeats are invalid.")
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    print("=" * 75)
-    print("COMPREHENSIVE PLS-DA VALIDATION")
-    print("=" * 75)
 
     dataset = load_metabolomics_data(DATA_PATH)
 
     X = dataset["X"]
     groups = dataset["groups"]
+    metadata = dataset["metadata"]
 
-    print(f"\nSamples: {len(X)}")
+    if args.patient_id_column not in metadata.columns:
+        raise ValueError(
+            f"Patient ID column not found: {args.patient_id_column!r}"
+        )
+
+    patient_ids = metadata[args.patient_id_column]
+
+    if not (
+        X.index.equals(groups.index)
+        and X.index.equals(patient_ids.index)
+    ):
+        raise ValueError(
+            "X, groups, and patient IDs must have identical sample indices."
+        )
+
+    if patient_ids.isna().any():
+        raise ValueError("Patient IDs contain missing values.")
+
+    config = {
+        "input_dataset": str(DATA_PATH),
+        "output_directory": str(OUTPUT_DIR),
+        "patient_id_column": args.patient_id_column,
+        "patient_aware_cross_validation": True,
+        "patient_level_permutation": True,
+        "models": ["C_vs_H", "C_vs_P", "H_vs_P", "C_H_P"],
+        "component_settings": list(COMPONENT_SETTINGS),
+        "primary_components": PRIMARY_COMPONENTS,
+        "cross_validation": {
+            "folds": N_SPLITS,
+            "repeats": N_REPEATS,
+        },
+        "bootstrap": {
+            "iterations": N_BOOTSTRAP,
+            "confidence_level": CONFIDENCE_LEVEL,
+            "resampling_unit": "out-of-fold predictions",
+        },
+        "permutation": {
+            "iterations": N_PERMUTATIONS,
+            "multiple_testing_correction": "Holm",
+            "number_of_tests": 4,
+            "checkpoint_directory": str(OUTPUT_DIR / "checkpoints"),
+        },
+        "random_state": RANDOM_STATE,
+    }
+
+    config_path = OUTPUT_DIR / "plsda_validation_config.json"
+    config_path.write_text(
+        json.dumps(config, indent=4),
+        encoding="utf-8",
+    )
+
+    print("=" * 75)
+    print("PATIENT-AWARE PLS-DA VALIDATION")
+    print("=" * 75)
+    print(f"Samples: {len(X)}")
     print(f"Metabolites: {X.shape[1]}")
-    print("\nGroup counts:")
+    print(f"Unique patients: {patient_ids.nunique()}")
+    print("\\nGroup counts:")
     print(groups.value_counts().sort_index())
-
-    print("\nValidation configuration:")
-    print(f"Component settings: {COMPONENT_SETTINGS}")
-    print(f"Primary components: {PRIMARY_COMPONENTS}")
-    print(f"Stratified folds: {N_SPLITS}")
-    print(f"Repeats: {N_REPEATS}")
-    print(f"Bootstrap replicates: {N_BOOTSTRAP}")
-    print(f"Permutation replicates: {N_PERMUTATIONS}")
-    print(f"Confidence level: {CONFIDENCE_LEVEL}")
-    print("Multiple-testing correction: Holm")
-    print(f"Random state: {RANDOM_STATE}")
 
     all_summaries = []
 
-    # Run all four models at one and two components.
     for n_components in COMPONENT_SETTINGS:
-        print("\n" + "=" * 75)
+        print("\\n" + "=" * 75)
         print(f"VALIDATION: {n_components} COMPONENT(S)")
         print("=" * 75)
 
         for group1, group2 in COMPARISONS:
             comparison = f"{group1}_vs_{group2}"
-
             mask = groups.isin([group1, group2])
+
             X_pair = X.loc[mask]
             groups_pair = groups.loc[mask]
+            ids_pair = patient_ids.loc[mask]
 
             output_dir = (
-                OUTPUT_DIR
-                / comparison
-                / f"{n_components}_component"
+                OUTPUT_DIR / comparison / f"{n_components}_component"
             )
             output_dir.mkdir(parents=True, exist_ok=True)
 
-            print("\n" + "-" * 60)
+            print("\\n" + "-" * 60)
             print(f"Validating {comparison}")
             print(f"Components: {n_components}")
             print(f"Samples: {len(X_pair)}")
-            print(groups_pair.value_counts().sort_index())
 
             summary = run_binary_validation(
                 X_pair,
                 groups_pair,
+                ids_pair,
                 comparison,
                 n_components,
                 output_dir,
             )
-
             all_summaries.append(summary)
 
         multiclass_output = (
-            OUTPUT_DIR
-            / "C_H_P"
-            / f"{n_components}_component"
+            OUTPUT_DIR / "C_H_P" / f"{n_components}_component"
         )
         multiclass_output.mkdir(parents=True, exist_ok=True)
-
-        print("\n" + "-" * 60)
-        print("Validating multiclass C/H/P model")
-        print(f"Components: {n_components}")
 
         summary = run_multiclass_validation(
             X,
             groups,
+            patient_ids,
             n_components,
             multiclass_output,
         )
-
         all_summaries.append(summary)
 
     pd.DataFrame(all_summaries).to_csv(
@@ -608,23 +706,24 @@ def main():
         index=False,
     )
 
-    # Permutation testing is limited to the four prespecified
-    # one-component primary models.
-    print("\n" + "=" * 75)
-    print("PRIMARY ONE-COMPONENT PERMUTATION TESTS")
+    print("\\n" + "=" * 75)
+    print("PRIMARY ONE-COMPONENT PATIENT-LEVEL PERMUTATION TESTS")
     print("=" * 75)
 
-    permutation_summary = run_primary_permutation_tests(X, groups)
+    permutation_summary = run_primary_permutation_tests(
+        X, groups, patient_ids
+    )
 
-    print("\n" + "=" * 75)
-    print("PRIMARY PERMUTATION RESULTS WITH HOLM CORRECTION")
-    print("=" * 75)
     print(permutation_summary.to_string(index=False))
 
-    print("\n" + "=" * 75)
-    print("PLS-DA VALIDATION COMPLETED")
+    marker = OUTPUT_DIR / "validation_complete.txt"
+    marker.write_text(
+        "Patient-aware PLS-DA validation completed successfully.\\n",
+        encoding="utf-8",
+    )
+
+    print("\\nPLS-DA VALIDATION COMPLETED")
     print(f"Results saved under: {OUTPUT_DIR}")
-    print("=" * 75)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,6 @@
+"""Generate heatmaps for significant metabolites from pairwise results."""
 
+import argparse
 from pathlib import Path
 
 import pandas as pd
@@ -10,218 +12,132 @@ from metabolomics.visualization.heatmap import (
     save_clustered_heatmap,
 )
 
-# ---------------------------------------------------------
-# PATHS AND SETTINGS
-# ---------------------------------------------------------
 
-ROOT = Path(__file__).resolve().parents[1]
-
-DATA_PATH = (
-    ROOT
-    / "data"
-    / "processed"
-    / "metabolomics_224_samples.xlsx"
-)
-
-PAIRWISE_DIR = ROOT / "results" / "pairwise_plsda"
-
-OUTPUT_DIR = ROOT / "results" / "figures" / "heatmaps"
-
-# Only comparisons with significant metabolites
 COMPARISONS = {
     "C_vs_H": ("C", "H"),
     "C_vs_P": ("C", "P"),
 }
 
-VIP_THRESHOLD = 1.0
-FDR_THRESHOLD = 0.05
-
-
-# ---------------------------------------------------------
-# MAIN WORKFLOW
-# ---------------------------------------------------------
 
 def main():
+    parser = argparse.ArgumentParser(
+        description="Generate heatmaps from existing significant pairwise results."
+    )
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--pairwise-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--group-column", required=True)
+    parser.add_argument("--patient-id-column", required=True)
+    parser.add_argument("--vip-threshold", type=float, default=1.0)
+    parser.add_argument("--fdr-threshold", type=float, default=0.05)
+    parser.add_argument("--transform", choices=["none", "log2"], default="none")
+    parser.add_argument("--scaling", choices=["zscore", "none"], default="zscore")
+    args = parser.parse_args()
 
-    print("=" * 65)
-    print("SIGNIFICANT METABOLITE HEATMAP GENERATION")
-    print("=" * 65)
+    if args.vip_threshold < 0:
+        parser.error("--vip-threshold must be non-negative.")
+    if not 0 < args.fdr_threshold < 1:
+        parser.error("--fdr-threshold must be between 0 and 1.")
 
-    # Load dataset
-    print("\nLoading metabolomics dataset...")
-
-    data = load_metabolomics_data(DATA_PATH)
-
+    data = load_metabolomics_data(
+        args.input,
+        group_column=args.group_column,
+        patient_id_column=args.patient_id_column,
+    )
     X = data["X"]
     groups = data["groups"]
+
+    args.output_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Samples: {X.shape[0]}")
     print(f"Metabolites: {X.shape[1]}")
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    # Process each comparison
     for comparison, (group1, group2) in COMPARISONS.items():
-
-        print("\n" + "=" * 65)
-        print(f"COMPARISON: {comparison}")
-        print(f"Groups: {group1} vs {group2}")
-        print("=" * 65)
-
-        # Locate integrated pairwise results
         integrated_path = (
-            PAIRWISE_DIR
-            / comparison
-            / "integrated_results.csv"
+            args.pairwise_dir / comparison / "integrated_results.csv"
         )
-
-        if not integrated_path.exists():
+        if not integrated_path.is_file():
             raise FileNotFoundError(
-                f"Integrated results file not found:\n"
-                f"{integrated_path}"
+                f"Integrated results not found: {integrated_path}"
             )
 
         integrated = pd.read_csv(integrated_path)
-
-        # Validate required columns
-        required_columns = {
-            "metabolite",
-            "VIP",
-            "pvalue_adj",
-        }
-
-        missing_columns = required_columns.difference(
-            integrated.columns
-        )
-
-        if missing_columns:
+        required = {"metabolite", "VIP", "pvalue_adj"}
+        missing = required - set(integrated.columns)
+        if missing:
             raise ValueError(
-                f"Missing required columns in {integrated_path}: "
-                f"{missing_columns}"
+                f"{integrated_path} is missing columns: {sorted(missing)}"
             )
 
-        # Ensure numeric values
         integrated["VIP"] = pd.to_numeric(
-            integrated["VIP"],
-            errors="coerce",
+            integrated["VIP"], errors="coerce"
         )
-
         integrated["pvalue_adj"] = pd.to_numeric(
-            integrated["pvalue_adj"],
-            errors="coerce",
+            integrated["pvalue_adj"], errors="coerce"
         )
 
-        # Apply original selection criterion
         significant = integrated.loc[
-            (integrated["VIP"] > VIP_THRESHOLD)
-            & (integrated["pvalue_adj"] < FDR_THRESHOLD)
-        ].copy()
-
-        significant = significant.dropna(
-            subset=["metabolite", "VIP", "pvalue_adj"]
-        )
+            (integrated["VIP"] > args.vip_threshold)
+            & (integrated["pvalue_adj"] < args.fdr_threshold)
+        ].dropna(subset=["metabolite", "VIP", "pvalue_adj"])
 
         significant = significant.drop_duplicates(
             subset=["metabolite"]
-        )
-
-        # Sort by strongest statistical evidence
-        significant = significant.sort_values(
+        ).sort_values(
             ["pvalue_adj", "VIP"],
             ascending=[True, False],
         )
 
-        print(
-            f"\nSignificant metabolites: {len(significant)}"
-        )
-
-        # Save selection table for reproducibility
         audit_path = (
-            OUTPUT_DIR
-            / f"significant_metabolites_{comparison}.csv"
+            args.output_dir / f"significant_metabolites_{comparison}.csv"
+        )
+        significant.to_csv(audit_path, index=False)
+
+        print(
+            f"{comparison}: {len(significant)} selected metabolites; "
+            f"selection table: {audit_path}"
         )
 
-        significant.to_csv(
-            audit_path,
-            index=False,
-        )
-
-        print(f"Selection table saved: {audit_path}")
-
-        # Skip empty selections
         if significant.empty:
-
-            print(
-                "No metabolites satisfy VIP > 1 "
-                "and FDR < 0.05."
-            )
-
+            print(f"No metabolites selected for {comparison}; skipping plot.")
             continue
 
-        # Extract selected metabolite names
         metabolites = significant["metabolite"].tolist()
-
-        # Validate metabolite availability
-        missing_metabolites = [
-            name
-            for name in metabolites
-            if name not in X.columns
-        ]
-
+        missing_metabolites = sorted(set(metabolites) - set(X.columns))
         if missing_metabolites:
             raise ValueError(
-                "Selected metabolites missing from abundance data: "
+                f"Selected metabolites absent from abundance data: "
                 f"{missing_metabolites}"
             )
 
-        print("\nSelected metabolites:")
-
-        for metabolite in metabolites:
-            print(f"  - {metabolite}")
-
-        # Prepare comparison-specific heatmap data
         heatmap_data = prepare_heatmap_data(
             X=X,
             groups=groups,
             metabolites=metabolites,
             group1=group1,
             group2=group2,
-            transform="none",
-            scaling="zscore",
+            transform=args.transform,
+            scaling=args.scaling,
         )
 
-        print(
-            "\nPrepared heatmap dimensions:",
-            heatmap_data.values.shape,
-        )
-
-        # Generate clustered heatmap
         fig = plot_clustered_heatmap(
             heatmap_data,
             title=(
                 f"Significant Metabolites — {comparison} "
-                f"(VIP > 1, FDR < 0.05)"
+                f"(VIP > {args.vip_threshold}, "
+                f"FDR < {args.fdr_threshold})"
             ),
             width=1500,
             height=1100,
         )
 
-        # Save interactive HTML
         output_path = (
-            OUTPUT_DIR
-            / f"heatmap_significant_{comparison}.html"
+            args.output_dir / f"heatmap_significant_{comparison}.html"
         )
+        save_clustered_heatmap(fig, output_path)
+        print(f"Heatmap saved: {output_path}")
 
-        save_clustered_heatmap(
-            fig,
-            output_path,
-        )
-
-        print(f"\nHeatmap saved: {output_path}")
-
-    print("\n" + "=" * 65)
-    print("SIGNIFICANT METABOLITE HEATMAPS COMPLETED")
-    print("=" * 65)
+    print("Significant metabolite heatmaps completed.")
 
 
 if __name__ == "__main__":
