@@ -474,3 +474,54 @@ rule run_machine_learning:
         "--input {input.dataset:q} "
         "--output-dir {params.output_dir:q} "
         "> {log} 2>&1"
+
+
+# Separate smoke test; preserves the existing full ML analysis.
+rule run_machine_learning_smoke:
+    input:
+        dataset=PROCESSED_DATA,
+        script=SCRIPTS["machine_learning"]
+    output:
+        manifest=OUTPUTS["machine_learning_smoke"] + "/run_manifest.json"
+    params:
+        output_dir=OUTPUTS["machine_learning_smoke"]
+    log:
+        "logs/run_machine_learning_smoke.log"
+    conda:
+        ANALYSIS_ENV
+    shell:
+        "python {input.script} "
+        "--input {input.dataset:q} "
+        "--output-dir {params.output_dir:q} "
+        "--smoke-test "
+        "> {log} 2>&1"
+
+
+# Separate smoke test; preserves full PLS-DA validation results.
+rule run_plsda_validation_smoke:
+    input:
+        dataset=PROCESSED_DATA,
+        script=SCRIPTS["plsda_validation"]
+    output:
+        complete=OUTPUTS["plsda_validation_smoke"] + "/validation_complete.txt"
+    params:
+        patient_id_column=PATIENT_ID_COLUMN,
+        output_dir=OUTPUTS["plsda_validation_smoke"]
+    log:
+        "logs/run_plsda_validation_smoke.log"
+    conda:
+        ANALYSIS_ENV
+    shell:
+        "python {input.script} "
+        "--input {input.dataset:q} "
+        "--output-dir {params.output_dir:q} "
+        "--patient-id-column {params.patient_id_column:q} "
+        "--n-splits 2 "
+        "--n-repeats 1 "
+        "--n-bootstrap 50 "
+        "--n-permutations 2 "
+        "--confidence-level 0.95 "
+        "--random-state 42 "
+        "--components 1 "
+        "--primary-components 1 "
+        "> {log} 2>&1"

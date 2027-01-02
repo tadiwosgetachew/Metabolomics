@@ -58,8 +58,10 @@ outputs:
   pathway: "results/figures/pathway"
   msea: "results/figures/msea"
   plsda_validation: "results/plsda_validation_patient_aware"
+  plsda_validation_smoke: "results/plsda_validation_snakemake_smoke"
   association: "results/association"
   machine_learning: "results/machine_learning"
+  machine_learning_smoke: "results/machine_learning_snakemake_smoke"
 
 # Volcano plot parameters
 # =========================
